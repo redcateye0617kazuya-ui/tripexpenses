@@ -597,7 +597,7 @@
     if (exCurr.dataset.cur !== state.targetCurr) { const keep = exCurr.value; exCurr.innerHTML = `<option value="${state.targetCurr}">${state.targetCurr}</option><option value="HKD">HKD</option>`; exCurr.dataset.cur = state.targetCurr; if ([state.targetCurr, 'HKD'].includes(keep)) exCurr.value = keep; }
     document.getElementById('memberList').innerHTML = (state.members || []).map((m, i) => {
         const key = linkedKeyOf(state, m);
-        return `<div class="px-2 py-1 text-[12px] font-bold flex items-center gap-1" title="${key ? esc(state.allow[key]) : 'No account'}">${esc(m)}<button onclick="removeMember(${i})" class="text-red-300 px-1">×</button></div>`;
+        return `<div class="px-2 py-1 text-[12px] font-bold flex items-center gap-1" title="${key ? esc(state.allow[key]) : 'No account'}"><button onclick="renameMember(${i})" title="Rename">${esc(m)}</button><button onclick="removeMember(${i})" class="text-red-300 px-1">×</button></div>`;
     }).join('') + `<button onclick="openShareModal()" class="text-[11px] font-bold opacity-50 px-2">+ Invite</button>`;
     renderTimeline(); calculateFinancials(); renderCalendar(); applyView();
   }
@@ -813,6 +813,23 @@
     if (state.members.includes(n)) { alert(`${n} already exists.`); return; }
     state.ledgerOnly = [...new Set([...(state.ledgerOnly || []), n])]; saveAll();
     changeMembers(arr => arr.includes(n) ? arr : [...arr, n]);
+  }
+  // Rename a person everywhere at once: the member list, their account link, plans, expenses and ledger-only list
+  function renameMember(i) {
+    const old = state.members[i];
+    if (old === undefined) return;
+    const n = (prompt(`Rename ${old} to:`, old) || '').trim();
+    if (!n || n === old) return;
+    if (state.members.includes(n)) { alert(`${n} already exists.`); return; }
+    const sw = m => m === old ? n : m;
+    state.members = state.members.map(sw);
+    state.ledgerOnly = (state.ledgerOnly || []).map(sw);
+    state.plans = (state.plans || []).map(p => ({ ...p, member: sw(p.member), ...(p.with ? { with: p.with.map(sw) } : {}) }));
+    state.expenses = (state.expenses || []).map(e => ({ ...e, ...(e.payer != null ? { payer: sw(e.payer) } : {}), ...(e.splitWith ? { splitWith: e.splitWith.map(sw) } : {}) }));
+    const upd = { members: state.members, ledgerOnly: state.ledgerOnly, plans: state.plans, expenses: state.expenses };
+    Object.entries(state.profiles || {}).forEach(([k, pr]) => { if (pr && pr.member === old) { pr.member = n; upd['profiles/' + k + '/member'] = n; } });
+    db.ref('ledgerTrips/' + state.id).update(JSON.parse(JSON.stringify(upd))).catch(err => alert('Rename failed: ' + (err && err.message)));
+    init();
   }
   function removeMember(i) {
     const n = state.members[i];
