@@ -54,9 +54,10 @@
     .st-table .st-item { position: sticky; left: 0; background: #faf8f4; max-width: 46vw; white-space: normal; min-width: 150px; }
     .st-table .st-self { background: #e9e4dc; color: #8c8279; }
     .st-table tfoot td { border-top: 2px solid #d9cfc1; }
-    .exp-pill { font-size: 11px; font-weight: 700; background: rgba(255,255,255,0.7); padding: 4px 10px; border-radius: 9999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* folded day: just the record names, one per line, no boxes */
+    .exp-pill { font-size: 13px; font-weight: 600; line-height: 1.6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .exp-pill.done { opacity: .35; text-decoration: line-through; }
-    .exp-pill.add { background: transparent; opacity: .5; }
+    .exp-pill.add { font-size: 11px; font-weight: 700; opacity: .45; margin-top: 2px; }
     .day-chev { font-size: 12px; opacity: .35; font-family: system-ui, sans-serif; vertical-align: middle; }
     .view-tab.active { background: white; color: var(--main-brown); opacity: 1; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
     .cal-cell { min-height: 58px; border-radius: 14px; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; border: 2px solid transparent; }
@@ -613,7 +614,7 @@
   function dayRecords(k, list, addDate, showDate) {
     if (openDays.has(k)) return `<div class="space-y-4">${list.map(e => itemHtml(e, showDate)).join('')}</div>`
         + (addDate ? `<button onclick="openModal('${addDate}')" class="mt-4 text-[11px] font-bold opacity-60 w-full py-4 rounded-[20px] bg-white/60 border border-white/40">+ ADD RECORD</button>` : '');
-    return `<div onclick="toggleDay('${k}')" class="flex flex-wrap gap-1.5 px-2 cursor-pointer">${list.map(e => `<span class="exp-pill ${e.settled ? 'done' : ''}">${esc(e.desc)}</span>`).join('') || '<span class="text-[11px] opacity-30 italic py-1">No records</span>'}`
+    return `<div onclick="toggleDay('${k}')" class="flex flex-col items-start px-2 cursor-pointer">${list.map(e => `<span class="exp-pill ${e.settled ? 'done' : ''}">${esc(e.desc)}</span>`).join('') || '<span class="text-[11px] opacity-30 italic py-1">No records</span>'}`
         + (addDate ? `<button onclick="event.stopPropagation(); openModal('${addDate}')" class="exp-pill add">+ Add</button>` : '') + `</div>`;
   }
   function renderTimeline() {
