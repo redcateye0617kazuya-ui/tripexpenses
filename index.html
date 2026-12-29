@@ -197,7 +197,6 @@
                 <div class="app-card p-2"><div class="master-wrap"><div id="masterGrid" class="mg"></div></div></div>
                 <p class="text-[9px] text-center opacity-40 font-bold">Tap an empty box to add a plan · tap a plan to edit · press and drag to move</p>
                 <button onclick="openPlanModal()" class="text-[11px] font-bold opacity-60 w-full py-4 rounded-[20px] bg-white/60 border border-white/40">+ ADD PLAN</button>
-                <div id="calSummary"></div>
             </div>
             <div id="monthView" class="space-y-6">
             <div class="app-card p-4 space-y-3">
@@ -862,17 +861,7 @@
     document.getElementById('viewFabMain').innerHTML = VIEW_ICONS[currentView] + `<span>${{ ledger: 'Ledger', calendar: 'Calendar', settle: 'Settle' }[currentView]}</span>`;
   }
 
-  // ---------- Trip summary (shown under the master calendar) ----------
   function toHKD(amt, curr) { return curr === 'HKD' ? amt : amt / (state.rateVal || 1); }
-  // Same Settlement card as at the bottom of the Ledger: who pays whom
-  function renderTripSummary() {
-    document.getElementById('calSummary').innerHTML = `<div class="app-card p-6 space-y-6">
-        <h3 class="serif text-2xl text-center font-bold">Settlement</h3>
-        <div class="space-y-2">${pairsHtml}</div>
-        <button onclick="setView('settle'); scrollTo(0, 0)" class="w-full text-[11px] font-bold opacity-60 py-2">See who paid for what →</button>
-        <button onclick="copySummary()" class="btn-primary shadow-lg uppercase tracking-widest">Copy Report</button>
-      </div>`;
-  }
 
   // ---------- Settle: like a spreadsheet, one table per payer, then who pays whom ----------
   // Shares are in HKD. Pool expenses (paid from the common pool) and ticked (settled) expenses are left out.
@@ -912,7 +901,7 @@
   // Settle amounts can be shown in HKD or the trip currency (each viewer picks; amounts are worked out in HKD)
   let settleCurr = 'HKD';
   try { settleCurr = localStorage.getItem('tripLedger_settleCurr') || 'HKD'; } catch (e) {}
-  function setSettleCurr(c) { settleCurr = c; try { localStorage.setItem('tripLedger_settleCurr', c); } catch (e) {} calculateFinancials(); renderTripSummary(); }
+  function setSettleCurr(c) { settleCurr = c; try { localStorage.setItem('tripLedger_settleCurr', c); } catch (e) {} calculateFinancials(); }
   function sCur() { return settleCurr === 'HKD' ? 'HKD' : (state.targetCurr || 'HKD'); }
   function sAmt(hkd) { return sCur() === 'HKD' ? fmtMoney(hkd) : fmtMoney(hkd * (state.rateVal || 1), 0); }
   function fmtMoney(n, dp = 1) { const f = Math.pow(10, dp); return (Math.round(n * f) / f).toLocaleString('en-US', { maximumFractionDigits: dp }); }
@@ -1193,7 +1182,6 @@
         return { ds, d, dim: ds !== 'PRE' && !inTrip, dayNo: inTrip ? Math.round((d - start) / 86400000) + 1 : null };
     });
     const grid = document.getElementById('masterGrid');
-    renderTripSummary();
     if (!rows.length || !N) { grid.innerHTML = `<p class="text-center py-6 opacity-40 italic">${!N ? 'Add members first' : 'Set trip dates or add a plan'}</p>`; return; }
 
     const today = fmtYMD(new Date()), lastDate = rows[rows.length - 1].ds;
