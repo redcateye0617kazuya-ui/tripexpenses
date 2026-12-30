@@ -80,12 +80,15 @@
     .mg-row.out-trip { opacity: 0.55; }
     .mg-toggle { cursor: pointer; }
     .mg-more { font-size: 9px; font-weight: 700; opacity: .4; margin-top: 2px; white-space: nowrap; }
-    .mg-dayhead .mg-cells { min-height: 0; }
-    .mg-dayhead { border-bottom: 1px dashed #efe9e1; }
-    .mg-band { border-bottom: 1px dashed #f3eee7; }
-    .mg-band .mg-cells { min-height: 26px; }
-    .mg-band .mg-date { font-size: 9px; font-weight: 700; color: #b0a497; padding-top: 4px; }
+    /* an opened day: six 4-hour blocks; dashed lines between blocks only in the time area */
+    .mg-band { border-bottom: 0; }
+    .mg-band .mg-cells { min-height: 26px; border-bottom: 1px dashed #efe9e1; }
+    .mg-band .mg-date { padding-top: 3px; padding-bottom: 3px; }
+    .mg-band:not(.first) .mg-date { padding-top: 4px; }
+    .mg-blabel { display: block; font-size: 9px; font-weight: 700; color: #b0a497; }
+    .mg-band.first .mg-blabel { margin-top: 4px; }
     .mg-band.last { border-bottom: 1px solid #efe9e1; }
+    .mg-band.last .mg-cells { border-bottom: 0; }
     .mg-date { position: sticky; left: 0; z-index: 6; background: white; width: var(--dw, 60px); min-width: var(--dw, 60px); padding: 6px; font-weight: 700; border-right: 1px solid #efe9e1; }
     .mg-row.is-today .mg-date { box-shadow: inset 3px 0 0 var(--main-brown); }
     .mg-cells { position: relative; flex: 1; display: grid; grid-auto-flow: row; align-content: start; min-height: 48px; padding: 3px 0; }
@@ -1238,7 +1241,7 @@
     stays.forEach(st => { st.inBand = bandOf(travelTime(people[st.i], 'arrive', st.from)); if (st.to) st.outBand = bandOf(travelTime(people[st.i], 'depart', st.to)); });
     const cellsOpen = `<div class="mg-cells" style="grid-template-columns:repeat(${N}, minmax(${COLW}px, 1fr))">`;
     const zones = ds => people.map((m, i) => { const mi = members.indexOf(m); return `<div class="mg-zone" style="${pos(i)}" ${ds !== 'PRE' && mi >= 0 ? `onclick="openPlanModal(null, '${ds}', ${mi})"` : ''}></div>`; }).join('');
-    // stay lines for one row; band = null for a whole (folded) day, -1 for an opened day's header, 0..5 for a 4-hour block
+    // stay lines for one row; band = null for a whole (folded) day, 0..5 for a 4-hour block of an opened day
     const stayLines = (ds, band) => {
         if (ds === 'PRE') return '';
         let h = '';
@@ -1249,7 +1252,6 @@
             const arrHere = ds === st.from, depHere = ds === st.to;
             let startHere = false, endHere = false;
             if (band === null) { startHere = arrHere; endHere = depHere; }
-            else if (band === -1) { if (arrHere) return; }
             else {
                 if (arrHere && band < st.inBand) return;
                 if (depHere && band > st.outBand) return;
@@ -1286,10 +1288,12 @@
             return `<div class="mg-row ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo}<p class="mg-more">▸${hidden ? ' ' + hidden + ' plan' + (hidden > 1 ? 's' : '') : ''}</p></div>${cellsOpen}${zones(ds)}${stayLines(ds, null)}${sorted.filter(x => x.travel).map(x => x.html).join('')}</div></div>`;
         }
         // opened day: the day's plans laid out in 4-hour blocks
-        let out = `<div class="mg-row mg-dayhead ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo}<p class="mg-more">▾</p></div>${cellsOpen}${stayLines(ds, -1)}</div></div>`;
+        // (the date sits beside the first block; tap it to fold the day again)
+        let out = '';
         BANDS.forEach((label, b) => {
             const inBand = sorted.filter(x => bandOf(x.t) === b);
-            out += `<div class="mg-row mg-band ${b === 5 ? 'last' : ''} ${cls}" data-date="${ds}"><div class="mg-date"><span>${label}</span></div>${cellsOpen}${zones(ds)}${stayLines(ds, b)}${inBand.map(x => x.html).join('')}</div></div>`;
+            const dateCell = b === 0 ? `<div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo.replace('</p>', ' <span class="mg-more">▾</span></p>')}<span class="mg-blabel">${label}</span></div>` : `<div class="mg-date"><span class="mg-blabel">${label}</span></div>`;
+            out += `<div class="mg-row mg-band ${b === 0 ? 'first' : ''} ${b === 5 ? 'last' : ''} ${cls}" data-date="${ds}">${dateCell}${cellsOpen}${zones(ds)}${stayLines(ds, b)}${inBand.map(x => x.html).join('')}</div></div>`;
         });
         return out;
     }).join('');
