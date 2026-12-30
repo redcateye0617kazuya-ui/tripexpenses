@@ -61,6 +61,7 @@
     /* folded day: just the record names, one per line, no boxes */
     .exp-pill { font-size: 13px; font-weight: 600; line-height: 1.6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .exp-pill.done { opacity: .35; text-decoration: line-through; }
+    .exp-more { font-size: 11px; font-weight: 600; opacity: .4; line-height: 1.6; }
     .exp-pill.add { font-size: 11px; font-weight: 700; opacity: .45; margin-top: 2px; }
     .day-chev { font-size: 12px; opacity: .35; font-family: system-ui, sans-serif; vertical-align: middle; }
     .view-tab.active { background: white; color: var(--main-brown); opacity: 1; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
@@ -624,14 +625,16 @@
     renderTimeline(); calculateFinancials(); renderCalendar(); applyView();
   }
 
-  // Ledger days start folded: just the names of the records; tap a day to see amounts and payers
+  // Ledger days start folded: just the names of what I paid for; tap a day to see everyone's records with amounts and payers
   const openDays = new Set();
   function toggleDay(k) { openDays.has(k) ? openDays.delete(k) : openDays.add(k); renderTimeline(); }
   function chev(k) { return openDays.has(k) ? '▾' : '▸'; }
   function dayRecords(k, list, addDate, showDate) {
     if (openDays.has(k)) return `<div class="space-y-4">${list.map(e => itemHtml(e, showDate)).join('')}</div>`
         + (addDate ? `<button onclick="openModal('${addDate}')" class="mt-4 text-[11px] font-bold opacity-60 w-full py-4 rounded-[20px] bg-white/60 border border-white/40">+ ADD RECORD</button>` : '');
-    return `<div onclick="toggleDay('${k}')" class="flex flex-col items-start px-2 cursor-pointer">${list.map(e => `<span class="exp-pill ${e.settled ? 'done' : ''}">${esc(e.desc)}</span>`).join('') || '<span class="text-[11px] opacity-30 italic py-1">No records</span>'}`
+    // folded: only what I paid for (everything, if I haven't picked my name in this trip)
+    const mine = myMemberName(), shown = mine ? list.filter(e => !e.isPool && e.payer === mine) : list, others = list.length - shown.length;
+    return `<div onclick="toggleDay('${k}')" class="flex flex-col items-start px-2 cursor-pointer">${shown.map(e => `<span class="exp-pill ${e.settled ? 'done' : ''}">${esc(e.desc)}</span>`).join('')}${others ? `<span class="exp-more">${shown.length ? '+ ' : ''}${others} paid by others</span>` : ''}${list.length ? '' : '<span class="text-[11px] opacity-30 italic py-1">No records</span>'}`
         + (addDate ? `<button onclick="event.stopPropagation(); openModal('${addDate}')" class="exp-pill add">+ Add</button>` : '') + `</div>`;
   }
   function renderTimeline() {
