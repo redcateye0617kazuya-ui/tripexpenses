@@ -61,6 +61,11 @@
     /* folded day: just the record names, one per line, no boxes */
     .exp-pill { font-size: 13px; font-weight: 600; line-height: 1.6; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .exp-pill.done { opacity: .35; text-decoration: line-through; }
+    /* Ledger days on a timeline: a line down the left, a dot before each Day N (filled for today) */
+    .ledger-tl { position: relative; padding-left: 20px; }
+    .ledger-tl:not(:empty)::before { content: ''; position: absolute; left: 6px; top: 14px; bottom: 40px; width: 2px; background: #d9cfc1; border-radius: 2px; }
+    .day-dot { position: absolute; left: -19px; top: 11px; width: 12px; height: 12px; border-radius: 50%; background: #f1ede4; border: 2px solid #a3825f; }
+    .day-dot.today { background: var(--main-brown); border-color: var(--main-brown); }
     .exp-more { font-size: 11px; font-weight: 600; opacity: .4; line-height: 1.6; }
     .exp-pill.add { font-size: 11px; font-weight: 700; opacity: .45; margin-top: 2px; }
     .day-chev { font-size: 12px; opacity: .35; font-family: system-ui, sans-serif; vertical-align: middle; }
@@ -193,7 +198,7 @@
             <div class="flex justify-between items-center"><button onclick="toggleDay('PRE')" class="serif text-xl font-bold">Pre-Trip <span id="preTripChev" class="day-chev"></span></button><button onclick="openModal('PRE')" class="text-[10px] font-bold bg-white/80 px-4 py-2 rounded-full">+ Add</button></div>
             <div id="preTripContainer" class="space-y-3"></div>
         </section>
-        <div id="timelineContainer" class="space-y-8"></div>
+        <div id="timelineContainer" class="ledger-tl"></div>
         
         <!-- the settlement has its own page (Settle), so the Ledger just ends with the trip actions -->
         <section class="flex flex-col gap-2 pt-4">
@@ -649,7 +654,8 @@
         while (d <= end) {
             const ds = fmtYMD(d); shownDates.add(ds);
             const dayExps = exps.filter(e => e.date === ds);
-            h += `<div class="mb-8" ondragover="event.preventDefault(); this.classList.add('drop-zone-active')" ondragleave="this.classList.remove('drop-zone-active')" ondrop="handleDrop(event, '${ds}')">
+            h += `<div class="mb-8 relative" ondragover="event.preventDefault(); this.classList.add('drop-zone-active')" ondragleave="this.classList.remove('drop-zone-active')" ondrop="handleDrop(event, '${ds}')">
+                    <span class="day-dot ${ds === fmtYMD(new Date()) ? 'today' : ''}"></span>
                     <div onclick="toggleDay('${ds}')" class="flex justify-between items-end gap-3 mb-3 px-2 cursor-pointer"><div class="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0"><p class="serif text-2xl font-bold mr-1">Day ${count} <span class="day-chev">${chev(ds)}</span></p>${dayActivityTags(ds)}</div><p class="flex-shrink-0 text-[10px] opacity-40 font-bold tracking-widest uppercase pb-1">${ds.replace(/-/g, '/')}</p></div>
                     ${dayRecords(ds, dayExps, ds)}
                   </div>`;
@@ -660,7 +666,8 @@
     // the settlement, so keep them visible instead of silently hiding them
     const otherExps = exps.filter(e => e.date !== 'PRE' && e.date !== 'SIDE' && !shownDates.has(e.date));
     if (otherExps.length) {
-        h += `<div class="mb-8">
+        h += `<div class="mb-8 relative">
+                <span class="day-dot"></span>
                 <div onclick="toggleDay('OTHER')" class="flex justify-between items-end mb-3 px-2 cursor-pointer"><p class="serif text-2xl font-bold">Other Dates <span class="day-chev">${chev('OTHER')}</span></p><p class="text-[10px] opacity-40 font-bold tracking-widest uppercase">Outside trip dates</p></div>
                 ${dayRecords('OTHER', otherExps, null, true)}
               </div>`;
