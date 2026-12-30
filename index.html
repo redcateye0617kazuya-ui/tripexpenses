@@ -98,7 +98,9 @@
     /* boxes sharing a column side by side: just the place name, no circles */
     .mg-open .plan-chip.narrow { padding-left: 4px; padding-right: 4px; }
     .mg-open .plan-chip.narrow .chip-c { display: block; overflow: hidden; word-break: break-all; line-height: 1.25; }
-    .mg-open .plan-chip.narrow .join-row { display: none; }
+    .mg-open .plan-chip.narrow .join-row, .mg-open .plan-chip.short .join-row { display: none; }
+    .mg-open .plan-chip.short { padding-top: 2px; padding-bottom: 2px; }
+    .mg-open .plan-chip.short .chip-c { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mg-date { position: sticky; left: 0; z-index: 6; background: white; width: var(--dw, 60px); min-width: var(--dw, 60px); padding: 6px; font-weight: 700; border-right: 1px solid #efe9e1; }
     .mg-row.is-today .mg-date { box-shadow: inset 3px 0 0 var(--main-brown); }
     .mg-cells { position: relative; flex: 1; display: grid; grid-auto-flow: row; align-content: start; min-height: 48px; padding: 3px 0; }
@@ -1307,7 +1309,8 @@
         const blockTop = blockH.map((_, b) => DAY_HEAD + blockH.slice(0, b).reduce((t, h) => t + h, 0));
         const yOf = min => { const b = Math.min(5, Math.floor(min / 240)); return blockTop[b] + (min - b * 240) / 240 * blockH[b]; };
         // every box stays at its own time; boxes in the same column that overlap sit side by side
-        const placed = sorted.map(x => { const [a, z] = span_(x), top = yOf(a); return { x, top, bottom: top + Math.max(x.visit ? 40 : 22, x.until ? yOf(z) - yOf(a) : 0), lane: 0 }; });
+        // a box without an end time is one line tall, so it doesn't look like it lasts for hours
+        const placed = sorted.map(x => { const [a, z] = span_(x), top = yOf(a); return { x, top, bottom: top + Math.max(22, x.until ? yOf(z) - yOf(a) : 0), lane: 0 }; });
         const clash = (p, q) => p !== q && p.x.rn.s < q.x.rn.s + q.x.rn.w && q.x.rn.s < p.x.rn.s + p.x.rn.w && p.top < q.bottom && q.top < p.bottom;
         placed.forEach((p, i) => { const used = placed.slice(0, i).filter(q => clash(p, q)).map(q => q.lane); while (used.includes(p.lane)) p.lane++; });
         placed.forEach(p => { p.lanes = 1 + Math.max(p.lane, ...placed.filter(q => clash(p, q)).map(q => q.lane)); });
@@ -1315,6 +1318,7 @@
         placed.forEach(p => {
             maxBottom = Math.max(maxBottom, p.bottom + 4);
             // a narrow box (sharing its column) shows just the place; its position already shows the time
+            if (p.bottom - p.top < 40) p.x.html = p.x.html.replace('class="plan-chip', 'class="plan-chip short');
             p.html = (p.lanes > 1 ? p.x.html.replace('class="plan-chip', 'class="plan-chip narrow').replace(/<span class="chip-c"><span class="opacity-60 font-semibold">[^<]*<\/span> /, '<span class="chip-c">') : p.x.html).replace(/style="grid-column:(\d+) \/ span (\d+);/, (_, c, w) => { const full = `(${w} * 100% / ${N} - 20px)`; return `style="position:absolute; margin:0; top:${p.top}px; height:${p.bottom - p.top}px; left:calc(${c - 1} * 100% / ${N} + 15px + ${p.lane} * ${full} / ${p.lanes}); width:calc(${full} / ${p.lanes} - ${p.lanes > 1 ? 2 : 0}px);`; });
         });
         // stay lines start / end at the arrival / departure time
