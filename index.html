@@ -80,15 +80,11 @@
     .mg-row.out-trip { opacity: 0.55; }
     .mg-toggle { cursor: pointer; }
     .mg-more { font-size: 9px; font-weight: 700; opacity: .4; margin-top: 2px; white-space: nowrap; }
-    /* an opened day: six 4-hour blocks; dashed lines between blocks only in the time area */
-    .mg-band { border-bottom: 0; }
-    .mg-band .mg-cells { min-height: 26px; border-bottom: 1px dashed #efe9e1; }
-    .mg-band .mg-date { padding-top: 3px; padding-bottom: 3px; }
-    .mg-band:not(.first) .mg-date { padding-top: 4px; }
-    .mg-blabel { display: block; font-size: 9px; font-weight: 700; color: #b0a497; }
-    .mg-band.first .mg-blabel { margin-top: 4px; }
-    .mg-band.last { border-bottom: 1px solid #efe9e1; }
-    .mg-band.last .mg-cells { border-bottom: 0; }
+    /* an opened day: a time scale with a line every 4 hours; the block names sit in the date column */
+    .mg-open .mg-cells { display: block; padding: 0; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--bh) - 1px), #efe9e1 calc(var(--bh) - 1px), #efe9e1 var(--bh)); }
+    .mg-open .mg-date { position: sticky; }
+    .mg-blabel { position: absolute; left: 6px; font-size: 9px; font-weight: 700; color: #b0a497; }
+    .mg-open .plan-chip { overflow: hidden; }
     .mg-date { position: sticky; left: 0; z-index: 6; background: white; width: var(--dw, 60px); min-width: var(--dw, 60px); padding: 6px; font-weight: 700; border-right: 1px solid #efe9e1; }
     .mg-row.is-today .mg-date { box-shadow: inset 3px 0 0 var(--main-brown); }
     .mg-cells { position: relative; flex: 1; display: grid; grid-auto-flow: row; align-content: start; min-height: 48px; padding: 3px 0; }
@@ -265,6 +261,7 @@
             <div class="flex gap-3"><button id="planTypeArrive" onclick="setPlanType('arrive')" class="seg-btn"><span data-ic="arrive"></span> Arrive</button><button id="planTypeDepart" onclick="setPlanType('depart')" class="seg-btn hidden"><span data-ic="depart"></span> Depart</button><button id="planTypeHotel" onclick="setPlanType('hotel')" class="seg-btn"><span data-ic="hotel"></span> Hotel</button><button id="planTypeVisit" onclick="setPlanType('visit')" class="seg-btn">📍 Want to go</button></div>
             <div><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Who's going</p><div id="planWho" onchange="prefillReturn()" class="grid grid-cols-2 gap-3 bg-white/50 rounded-3xl p-4"></div></div>
             <div class="flex gap-4"><div class="flex-1 min-w-0"><p id="planDateLabel" class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Date</p><input type="date" id="planDate"></div><div class="w-32"><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Time</p><input type="time" id="planTime"></div></div>
+            <div id="planUntilRow" class="hidden"><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Until <span class="opacity-60 normal-case tracking-normal">(optional, for how long it takes)</span></p><input type="time" id="planUntil"></div>
             <div><p id="planPlaceLabel" class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Place</p><input id="planPlace" type="text" placeholder="e.g. Kansai Airport / Osaka Castle"></div>
             <div><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Note</p><input id="planNote" type="text" placeholder="Optional"></div>
             <div id="planHotelSection" class="hidden flex gap-4"><div class="flex-1 min-w-0"><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Check-out</p><input type="date" id="planOutDate"></div><div class="w-32"><p class="text-[10px] font-bold opacity-40 mb-2 uppercase ml-2">Time</p><input type="time" id="planOutTime"></div></div>
@@ -1171,7 +1168,7 @@
           </div>` });
     const place = p => `<a href="${mapsLink(p.place)}" target="_blank" rel="noopener" class="underline decoration-dotted">${esc(p.place)}</a>`;
     const rows = [
-        ...dayPlans.map(p => ({ o: TYPE_ORDER[p.type] ?? 2, ...item(p, timeKey(p), p.time,
+        ...dayPlans.map(p => ({ o: TYPE_ORDER[p.type] ?? 2, ...item(p, timeKey(p), p.time ? p.time + (p.until ? '–' + p.until : '') : (p.until ? 'until ' + p.until : ''),
             `${p.type === 'arrive' ? icPlane('arrive') + ' Arrive · ' : p.type === 'depart' ? icPlane('depart') + ' Depart · ' : p.type === 'hotel' ? icHotel() + ' Check-in · ' : '📍 '}${place(p)}`,
             [p.type === 'hotel' ? `until ${p.endDate ? fmtShort(p.endDate) : '?'}${p.endTime ? ' ' + esc(p.endTime) : ''}` : '', esc(p.note || '')].filter(Boolean).join(' • '), true) })),
         ...checkouts.map(p => ({ o: 1, ...item(p, p.endTime || DEFAULT_TIME.checkout, p.endTime, `${icHotel()} Check-out · ${place(p)}`, '', false) }))
@@ -1186,10 +1183,11 @@
   // Master calendar: one row per date (pre-trip, trip days, any other dated day) and a column per person.
   // Items for several people span their columns; each person's stay (arrive -> depart) is a line with a plane at
   // each end.
-  // Master calendar days start folded (flights only); an opened day shows its plans in 4-hour blocks
+  // Master calendar days start folded (flights only); an opened day shows its plans on a time scale in 4-hour blocks
   const masterOpen = new Set();
   const BANDS = ['00–04', '04–08', '08–12', '12–16', '16–20', '20–24'];
-  function bandOf(t) { return Math.min(5, Math.floor((parseInt(String(t).split(':')[0], 10) || 0) / 4)); }
+  const PX_H = 20; // height of one hour in an opened day
+  function zoneTime(ev) { const h = Math.min(23, Math.max(0, Math.floor(ev.offsetY / PX_H))); return String(h).padStart(2, '0') + ':00'; }
   function toggleMasterDay(ds) { masterOpen.has(ds) ? masterOpen.delete(ds) : masterOpen.add(ds); renderCalendar(); }
   function setAllMasterDays(open) { masterOpen.clear(); if (open) document.querySelectorAll('#masterGrid .mg-row[data-date]').forEach(r => masterOpen.add(r.dataset.date)); renderCalendar(); }
   function renderMaster(plans, start, end, hasRange) {
@@ -1238,28 +1236,17 @@
     const head = `<div class="mg-row mg-head"><div class="mg-date"><span class="text-[9px] opacity-50 uppercase">Date</span></div><div class="mg-cells" style="grid-template-columns:repeat(${N}, minmax(${COLW}px, 1fr))">${people.map(m => `<div><span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style="background:${memberColor(m)}"></span>${esc(m)}</div>`).join('')}</div></div>`;
     // arrival / departure time of each person's stay, so in an opened day the line starts and ends in the right 4-hour block
     const travelTime = (m, type, ds) => { const p = all.find(q => q.type === type && q.date === ds && planPeople(q).includes(m)); return p ? timeKey(p) : (type === 'arrive' ? '00:00' : '23:59'); };
-    stays.forEach(st => { st.inBand = bandOf(travelTime(people[st.i], 'arrive', st.from)); if (st.to) st.outBand = bandOf(travelTime(people[st.i], 'depart', st.to)); });
     const cellsOpen = `<div class="mg-cells" style="grid-template-columns:repeat(${N}, minmax(${COLW}px, 1fr))">`;
     const zones = ds => people.map((m, i) => { const mi = members.indexOf(m); return `<div class="mg-zone" style="${pos(i)}" ${ds !== 'PRE' && mi >= 0 ? `onclick="openPlanModal(null, '${ds}', ${mi})"` : ''}></div>`; }).join('');
-    // stay lines for one row; band = null for a whole (folded) day, 0..5 for a 4-hour block of an opened day
-    const stayLines = (ds, band) => {
-        if (ds === 'PRE') return '';
+    // stay lines for a folded day; the plane sits level with the first item of the row (the arrival / departure itself)
+    const stayLines = ds => {
         let h = '';
         stays.forEach(st => {
             const to = st.to || lastDate;
             if (ds < st.from || ds > to) return;
             const x = `calc(${st.i} * 100% / ${N} + 8px)`;
-            const arrHere = ds === st.from, depHere = ds === st.to;
-            let startHere = false, endHere = false;
-            if (band === null) { startHere = arrHere; endHere = depHere; }
-            else {
-                if (arrHere && band < st.inBand) return;
-                if (depHere && band > st.outBand) return;
-                startHere = arrHere && band === st.inBand; endHere = depHere && band === st.outBand;
-            }
-            // the plane sits level with the first item of the row (the arrival / departure itself)
-            h += `<div class="mg-stay ${st.to ? '' : 'open'}" style="--c:${st.c}; left:${x}; top:${startHere ? '18px' : '0'}; ${endHere ? (startHere ? 'height:0' : 'height:18px') : 'bottom:0'}"></div>`;
-            if (startHere || endHere) h += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:18px">${icPlane(startHere ? 'arrive' : 'depart')}</span>`;
+            h += `<div class="mg-stay ${st.to ? '' : 'open'}" style="--c:${st.c}; left:${x}; top:${ds === st.from ? '18px' : '0'}; ${ds === st.to ? 'height:18px' : 'bottom:0'}"></div>`;
+            if (ds === st.from || ds === st.to) h += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:18px">${icPlane(ds === st.from ? 'arrive' : 'depart')}</span>`;
         });
         return h;
     };
@@ -1270,13 +1257,12 @@
         const items = [];
         // one box per plan, spanning from its leftmost to its rightmost person (the circles show exactly who's in)
         uniq(plans.filter(p => p.date === ds)).forEach(p => { const rn = span(planPeople(p).map(col).filter(i => i >= 0)); if (!rn) return;
-            const t = p.time ? `<span class="opacity-60 font-semibold">${esc(p.time)}</span> ` : '';
             const html = p.type === 'hotel'
                 ? chip(rn, `${icHotel()} ${esc(p.place)} <span class="opacity-60 font-semibold">· in${p.time ? ' ' + esc(p.time) : ''}</span>`, '', `openPlanModal('${p.id}')`, '', 'plan:' + p.id, true, 'hotel')
                 : isTravel(p)
                 ? chip(rn, `${typeIcon(p)} ${esc(p.place)}${p.time ? ` <span class="opacity-60 font-semibold">· ${esc(p.time)}</span>` : ''}`, '', `openPlanModal('${p.id}')`, '', 'plan:' + p.id, true, 'travel')
-                : chip(rn, `${t}${esc(p.place)}`, '', `openPlanModal('${p.id}')`, joinRow(p), 'plan:' + p.id, false, 'visit');
-            items.push({ t: timeKey(p), real: !!p.time, travel: isTravel(p), o: TYPE_ORDER[p.type] ?? 2, c: rn.s, rn, html });
+                : chip(rn, `${p.time ? `<span class="opacity-60 font-semibold">${esc(p.time)}${p.until ? '–' + esc(p.until) : ''}</span> ` : ''}${esc(p.place)}`, '', `openPlanModal('${p.id}')`, joinRow(p), 'plan:' + p.id, false, 'visit');
+            items.push({ t: timeKey(p), until: p.type === 'visit' && p.time ? p.until : '', visit: p.type === 'visit', real: !!p.time, travel: isTravel(p), o: TYPE_ORDER[p.type] ?? 2, c: rn.s, rn, html });
         });
         uniq(hotels.filter(h => h.endDate === ds && h.endDate !== h.date)).forEach(h => [span(planPeople(h).map(col).filter(i => i >= 0))].filter(Boolean).forEach(rn =>
             items.push({ t: h.endTime || DEFAULT_TIME.checkout, real: !!h.endTime, o: 1, rn, html: chip(rn, `${icHotel()} <span class="opacity-60 font-semibold">out${h.endTime ? ' ' + esc(h.endTime) : ''} ·</span> ${esc(h.place)}`, '', `openPlanModal('${h.id}')`, '', 'checkout:' + h.id, true, 'hotel') })));
@@ -1285,16 +1271,38 @@
         // folded day: only the flights show; tap the date to open the day
         if (!masterOpen.has(ds)) {
             const hidden = sorted.filter(x => !x.travel).length;
-            return `<div class="mg-row ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo}<p class="mg-more">▸${hidden ? ' ' + hidden + ' plan' + (hidden > 1 ? 's' : '') : ''}</p></div>${cellsOpen}${zones(ds)}${stayLines(ds, null)}${sorted.filter(x => x.travel).map(x => x.html).join('')}</div></div>`;
+            return `<div class="mg-row ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo}<p class="mg-more">▸${hidden ? ' ' + hidden + ' plan' + (hidden > 1 ? 's' : '') : ''}</p></div>${cellsOpen}${zones(ds)}${stayLines(ds)}${sorted.filter(x => x.travel).map(x => x.html).join('')}</div></div>`;
         }
-        // opened day: the day's plans laid out in 4-hour blocks
-        // (the date sits beside the first block; tap it to fold the day again)
-        let out = '';
-        BANDS.forEach((label, b) => {
-            const inBand = sorted.filter(x => bandOf(x.t) === b);
-            const dateCell = b === 0 ? `<div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo.replace('</p>', ' <span class="mg-more">▾</span></p>')}<span class="mg-blabel">${label}</span></div>` : `<div class="mg-date"><span class="mg-blabel">${label}</span></div>`;
-            out += `<div class="mg-row mg-band ${b === 0 ? 'first' : ''} ${b === 5 ? 'last' : ''} ${cls}" data-date="${ds}">${dateCell}${cellsOpen}${zones(ds)}${stayLines(ds, b)}${inBand.map(x => x.html).join('')}</div></div>`;
+        // opened day: a time scale (4-hour blocks); each box sits at its start time and is as tall as it lasts
+        const minOf = t => { const [h, m] = String(t).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+        const placed = [];
+        let maxBottom = 6 * 4 * PX_H;
+        sorted.forEach(x => {
+            const minH = x.visit ? 44 : 22;
+            const dur = x.until ? Math.max(0, minOf(x.until) - minOf(x.t)) : 0;
+            const h = Math.max(minH, dur / 60 * PX_H);
+            let top = minOf(x.t) / 60 * PX_H;
+            // two boxes for the same person at the same time: the later one moves down below the earlier one
+            for (let moved = true; moved;) { moved = false; placed.forEach(q => { if (q.rn.s < x.rn.s + x.rn.w && x.rn.s < q.rn.s + q.rn.w && top < q.bottom && q.top < top + h) { top = q.bottom + 2; moved = true; } }); }
+            placed.push({ rn: x.rn, top, bottom: top + h, html: x.html.replace(/style="grid-column:(\d+) \/ span (\d+);/, (_, c, w) => `style="position:absolute; margin:0; top:${top}px; height:${h}px; left:calc(${c - 1} * 100% / ${N} + 15px); width:calc(${w} * 100% / ${N} - 20px);`) });
+            maxBottom = Math.max(maxBottom, top + h + 4);
         });
+        // stay lines start / end at the arrival / departure time
+        let lines = '';
+        stays.forEach(st => {
+            const to = st.to || lastDate;
+            if (ds < st.from || ds > to) return;
+            const x = `calc(${st.i} * 100% / ${N} + 8px)`;
+            const y0 = ds === st.from ? minOf(travelTime(people[st.i], 'arrive', ds)) / 60 * PX_H + 11 : 0;
+            const y1 = ds === st.to ? minOf(travelTime(people[st.i], 'depart', ds)) / 60 * PX_H + 11 : null;
+            lines += `<div class="mg-stay ${st.to ? '' : 'open'}" style="--c:${st.c}; left:${x}; top:${y0}px; ${y1 != null ? `height:${Math.max(0, y1 - y0)}px` : 'bottom:0'}"></div>`;
+            if (ds === st.from) lines += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:${y0}px">${icPlane('arrive')}</span>`;
+            if (ds === st.to) lines += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:${y1}px">${icPlane('depart')}</span>`;
+        });
+        // tapping an empty spot adds a plan at that hour
+        const timedZones = people.map((m, i) => { const mi = members.indexOf(m); return `<div class="mg-zone" style="${pos(i)}" ${mi >= 0 ? `onclick="openPlanModal(null, '${ds}', ${mi}, zoneTime(event))"` : ''}></div>`; }).join('');
+        const labels = BANDS.map((label, b) => `<span class="mg-blabel" style="top:${Math.max(b * 4 * PX_H + 3, b ? 0 : 46)}px">${label}</span>`).join('');
+        const out = `<div class="mg-row mg-open ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo.replace('</p>', ' <span class="mg-more">▾</span></p>')}${labels}</div>${cellsOpen.replace('style="', `style="height:${maxBottom}px; --bh:${4 * PX_H}px; `)}${timedZones}${lines}${placed.map(q => q.html).join('')}</div></div>`;
         return out;
     }).join('');
     grid.style.setProperty('--dw', DATEW + 'px');
@@ -1335,7 +1343,7 @@
     const r = drag.el.getBoundingClientRect();
     drag.dx = drag.x0 - r.left; drag.dy = drag.y0 - r.top;
     drag.ghost = drag.el.cloneNode(true);
-    drag.ghost.classList.add('drag-ghost'); drag.ghost.style.width = r.width + 'px'; drag.ghost.style.margin = '0';
+    drag.ghost.classList.add('drag-ghost'); drag.ghost.style.width = r.width + 'px'; drag.ghost.style.margin = '0'; drag.ghost.style.position = 'fixed'; drag.ghost.style.height = r.height + 'px';
     document.body.appendChild(drag.ghost);
     drag.el.classList.add('drag-src');
     if (navigator.vibrate) navigator.vibrate(15);
@@ -1405,11 +1413,12 @@
     document.getElementById('planHotelSection').classList.toggle('hidden', t !== 'hotel');
     document.getElementById('planDateLabel').innerText = t === 'hotel' ? 'Check-in' : 'Date';
     document.getElementById('planTypeVisit').classList.toggle('active', t === 'visit');
+    document.getElementById('planUntilRow').classList.toggle('hidden', t !== 'visit');
     document.getElementById('planReturnSection').classList.toggle('hidden', t !== 'arrive');
     if (t === 'arrive') prefillReturn();
     document.getElementById('planPlaceLabel').innerText = t === 'arrive' ? 'Arriving at' : t === 'depart' ? 'Leaving from' : t === 'hotel' ? 'Hotel' : 'Place';
   }
-  function openPlanModal(id, presetDate, presetMemberIdx) {
+  function openPlanModal(id, presetDate, presetMemberIdx, presetTime) {
     if (!planMembers().length) { alert('Invite someone to the trip first.'); return; }
     const p = id ? (state.plans || []).find(x => x.id == id) : null;
     if (id && !p) return;
@@ -1430,7 +1439,8 @@
     document.getElementById('planCostSection').classList.toggle('hidden', !p);
     document.getElementById('planCostList').innerHTML = linked.map(e => `<div onclick="closePlanModal(); editExpense('${e.id}')" class="flex justify-between items-center text-xs bg-white/70 rounded-xl px-3 py-2 cursor-pointer"><span class="font-bold truncate">${esc(e.desc)} <span class="opacity-50">· ${e.isPool ? 'Pool' : esc(e.payer)}</span></span><span class="font-bold whitespace-nowrap pl-2">${esc(e.curr)} ${Number(e.amt).toLocaleString()}</span></div>`).join('') || '<p class="text-[11px] opacity-40 italic ml-2">Nothing yet</p>';
     document.getElementById('planDate').value = p ? p.date : (presetDate || calSelected);
-    document.getElementById('planTime').value = p ? (p.time || '') : '';
+    document.getElementById('planTime').value = p ? (p.time || '') : (presetTime || '');
+    document.getElementById('planUntil').value = p && p.type === 'visit' ? (p.until || '') : '';
     document.getElementById('planPlace').value = p ? p.place : '';
     document.getElementById('planNote').value = p ? (p.note || '') : '';
     // Return flight: the depart linked to this arrival, or else this person's existing departure
@@ -1471,6 +1481,11 @@
     const member = old && who.includes(old.member) ? old.member : who[0];
     const rec = { id: pid ? parseInt(pid) : Date.now(), date, type: planType, member, with: who.filter(m => m !== member), place, time: document.getElementById('planTime').value || '', note: document.getElementById('planNote').value.trim() };
     if (!state.plans) state.plans = [];
+    if (planType === 'visit') {
+        const until = document.getElementById('planUntil').value;
+        if (until && rec.time && until <= rec.time) { alert('"Until" is before the start time.'); return; }
+        if (until) rec.until = until;
+    }
     if (planType === 'hotel') {
         const out = document.getElementById('planOutDate').value;
         if (!parseYMD(out)) { alert('Pick the check-out date.'); return; }
