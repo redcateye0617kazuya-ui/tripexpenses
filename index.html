@@ -95,6 +95,10 @@
     .mg-blabel { position: absolute; left: 6px; font-size: 9px; font-weight: 700; color: #b0a497; line-height: 12px; }
     .mg-blabel.empty { opacity: .5; }
     .mg-open .plan-chip { overflow: hidden; }
+    /* boxes sharing a column side by side: just the place name, no circles */
+    .mg-open .plan-chip.narrow { padding-left: 4px; padding-right: 4px; }
+    .mg-open .plan-chip.narrow .chip-c { display: block; overflow: hidden; word-break: break-all; line-height: 1.25; }
+    .mg-open .plan-chip.narrow .join-row { display: none; }
     .mg-date { position: sticky; left: 0; z-index: 6; background: white; width: var(--dw, 60px); min-width: var(--dw, 60px); padding: 6px; font-weight: 700; border-right: 1px solid #efe9e1; }
     .mg-row.is-today .mg-date { box-shadow: inset 3px 0 0 var(--main-brown); }
     .mg-cells { position: relative; flex: 1; display: grid; grid-auto-flow: row; align-content: start; min-height: 48px; padding: 3px 0; }
@@ -1234,7 +1238,6 @@
     const runs = idx => { const r = []; idx.sort((a, b) => a - b).forEach(i => { const last = r[r.length - 1]; if (last && i === last.s + last.w) last.w++; else r.push({ s: i, w: 1 }); }); return r; };
     // same column widths everywhere; with more people the table scrolls sideways
     const COLW = 112, DATEW = 60;
-    const span = idx => idx.length ? { s: Math.min(...idx), w: Math.max(...idx) - Math.min(...idx) + 1, idx } : null;
     const uniq = list => { const seen = new Set(); return list.filter(p => { const k = planKey(p); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
     // stays: earliest arrival to latest departure per person (dashed to the last row if no return yet)
@@ -1277,22 +1280,23 @@
         const dateInfo = `<p class="font-bold">${fmtShort(ds)}</p><p class="text-[9px] opacity-50 font-bold">${r.d.toLocaleDateString('en-US', { weekday: 'short' })}${r.dayNo ? ' · D' + r.dayNo : ''}</p>`;
         // items: plans on this day and hotel check-outs, in time order; plans span their people's columns
         const items = [];
-        // one box per plan, spanning from its leftmost to its rightmost person (the circles show exactly who's in)
-        uniq(plans.filter(p => p.date === ds)).forEach(p => { const rn = span(planPeople(p).map(col).filter(i => i >= 0)); if (!rn) return;
+        // one box per run of side-by-side people in the plan, so a box never covers someone who isn't going
+        // (the circles on the first box show exactly who's in)
+        uniq(plans.filter(p => p.date === ds)).forEach(p => runs(planPeople(p).map(col).filter(i => i >= 0)).forEach((rn, k) => {
             const html = p.type === 'hotel'
                 ? chip(rn, `${icHotel()} ${esc(p.place)} <span class="opacity-60 font-semibold">· in${p.time ? ' ' + esc(p.time) : ''}</span>`, '', `openPlanModal('${p.id}')`, '', 'plan:' + p.id, true, 'hotel')
                 : isTravel(p)
                 ? chip(rn, `${typeIcon(p)} ${esc(p.place)}${p.time ? ` <span class="opacity-60 font-semibold">· ${esc(p.time)}</span>` : ''}`, '', `openPlanModal('${p.id}')`, '', 'plan:' + p.id, true, 'travel')
-                : chip(rn, `${p.time ? `<span class="opacity-60 font-semibold">${esc(p.time)}${p.until ? '–' + esc(p.until) : ''}</span> ` : ''}${esc(p.place)}`, '', `openPlanModal('${p.id}')`, joinRow(p), 'plan:' + p.id, false, 'visit');
-            items.push({ t: timeKey(p), until: p.type === 'visit' && p.time ? p.until : '', visit: p.type === 'visit', real: !!p.time, travel: isTravel(p), o: TYPE_ORDER[p.type] ?? 2, c: rn.s, rn, html });
-        });
-        uniq(hotels.filter(h => h.endDate === ds && h.endDate !== h.date)).forEach(h => [span(planPeople(h).map(col).filter(i => i >= 0))].filter(Boolean).forEach(rn =>
-            items.push({ t: h.endTime || DEFAULT_TIME.checkout, real: !!h.endTime, o: 1, rn, html: chip(rn, `${icHotel()} <span class="opacity-60 font-semibold">out${h.endTime ? ' ' + esc(h.endTime) : ''} ·</span> ${esc(h.place)}`, '', `openPlanModal('${h.id}')`, '', 'checkout:' + h.id, true, 'hotel') })));
+                : chip(rn, `${p.time ? `<span class="opacity-60 font-semibold">${esc(p.time)}${p.until ? '–' + esc(p.until) : ''}</span> ` : ''}${esc(p.place)}`, '', `openPlanModal('${p.id}')`, k === 0 ? joinRow(p) : '', 'plan:' + p.id, false, 'visit');
+            items.push({ key: p.id, t: timeKey(p), until: p.type === 'visit' && p.time ? p.until : '', visit: p.type === 'visit', real: !!p.time, travel: isTravel(p), o: TYPE_ORDER[p.type] ?? 2, c: rn.s, rn, html });
+        }));
+        uniq(hotels.filter(h => h.endDate === ds && h.endDate !== h.date)).forEach(h => runs(planPeople(h).map(col).filter(i => i >= 0)).forEach(rn =>
+            items.push({ key: 'out' + h.id, t: h.endTime || DEFAULT_TIME.checkout, real: !!h.endTime, o: 1, rn, html: chip(rn, `${icHotel()} <span class="opacity-60 font-semibold">out${h.endTime ? ' ' + esc(h.endTime) : ''} ·</span> ${esc(h.place)}`, '', `openPlanModal('${h.id}')`, '', 'checkout:' + h.id, true, 'hotel') })));
         const sorted = items.map((x, k) => ({ ...x, k })).sort((a, b) => a.t.localeCompare(b.t) || a.o - b.o || (a.c ?? 0) - (b.c ?? 0) || a.k - b.k);
         const cls = `${r.dim ? 'out-trip' : ''} ${ds === today ? 'is-today' : ''}`;
         // folded day: only the flights show; tap the date to open the day
         if (!masterOpen.has(ds)) {
-            const hidden = sorted.filter(x => !x.travel).length;
+            const hidden = new Set(sorted.filter(x => !x.travel).map(x => x.key)).size;
             return `<div class="mg-row ${cls}" data-date="${ds}"><div class="mg-date mg-toggle" onclick="toggleMasterDay('${ds}')">${dateInfo}<p class="mg-more">▸${hidden ? ' ' + hidden + ' plan' + (hidden > 1 ? 's' : '') : ''}</p></div>${cellsOpen}${zones(ds)}${stayLines(ds)}${sorted.filter(x => x.travel).map(x => x.html).join('')}</div></div>`;
         }
         // opened day: a time scale in 4-hour blocks; each box sits at its start time and is as tall as it lasts.
@@ -1302,16 +1306,16 @@
         const blockH = BANDS.map((_, b) => sorted.some(x => { const [a, z] = span_(x); return a < (b + 1) * 240 && z > b * 240; }) ? 4 * PX_H : EMPTY_BLOCK);
         const blockTop = blockH.map((_, b) => DAY_HEAD + blockH.slice(0, b).reduce((t, h) => t + h, 0));
         const yOf = min => { const b = Math.min(5, Math.floor(min / 240)); return blockTop[b] + (min - b * 240) / 240 * blockH[b]; };
-        const placed = [];
+        // every box stays at its own time; boxes in the same column that overlap sit side by side
+        const placed = sorted.map(x => { const [a, z] = span_(x), top = yOf(a); return { x, top, bottom: top + Math.max(x.visit ? 40 : 22, x.until ? yOf(z) - yOf(a) : 0), lane: 0 }; });
+        const clash = (p, q) => p !== q && p.x.rn.s < q.x.rn.s + q.x.rn.w && q.x.rn.s < p.x.rn.s + p.x.rn.w && p.top < q.bottom && q.top < p.bottom;
+        placed.forEach((p, i) => { const used = placed.slice(0, i).filter(q => clash(p, q)).map(q => q.lane); while (used.includes(p.lane)) p.lane++; });
+        placed.forEach(p => { p.lanes = 1 + Math.max(p.lane, ...placed.filter(q => clash(p, q)).map(q => q.lane)); });
         let maxBottom = blockTop[5] + blockH[5];
-        sorted.forEach(x => {
-            const [a, z] = span_(x);
-            const h = Math.max(x.visit ? 40 : 22, x.until ? yOf(z) - yOf(a) : 0);
-            let top = yOf(a);
-            // two boxes for the same person at the same time: the later one moves down below the earlier one
-            for (let moved = true; moved;) { moved = false; placed.forEach(q => { if (q.rn.s < x.rn.s + x.rn.w && x.rn.s < q.rn.s + q.rn.w && top < q.bottom && q.top < top + h) { top = q.bottom + 2; moved = true; } }); }
-            placed.push({ rn: x.rn, top, bottom: top + h, html: x.html.replace(/style="grid-column:(\d+) \/ span (\d+);/, (_, c, w) => `style="position:absolute; margin:0; top:${top}px; height:${h}px; left:calc(${c - 1} * 100% / ${N} + 15px); width:calc(${w} * 100% / ${N} - 20px);`) });
-            maxBottom = Math.max(maxBottom, top + h + 4);
+        placed.forEach(p => {
+            maxBottom = Math.max(maxBottom, p.bottom + 4);
+            // a narrow box (sharing its column) shows just the place; its position already shows the time
+            p.html = (p.lanes > 1 ? p.x.html.replace('class="plan-chip', 'class="plan-chip narrow').replace(/<span class="chip-c"><span class="opacity-60 font-semibold">[^<]*<\/span> /, '<span class="chip-c">') : p.x.html).replace(/style="grid-column:(\d+) \/ span (\d+);/, (_, c, w) => { const full = `(${w} * 100% / ${N} - 20px)`; return `style="position:absolute; margin:0; top:${p.top}px; height:${p.bottom - p.top}px; left:calc(${c - 1} * 100% / ${N} + 15px + ${p.lane} * ${full} / ${p.lanes}); width:calc(${full} / ${p.lanes} - ${p.lanes > 1 ? 2 : 0}px);`; });
         });
         // stay lines start / end at the arrival / departure time
         let lines = '';
