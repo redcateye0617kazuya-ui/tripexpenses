@@ -1310,10 +1310,19 @@
         const yOf = min => { const b = Math.min(5, Math.floor(min / 240)); return blockTop[b] + (min - b * 240) / 240 * blockH[b]; };
         // every box stays at its own time; boxes in the same column that overlap sit side by side
         // a box without an end time is one line tall, so it doesn't look like it lasts for hours
-        const placed = sorted.map(x => { const [a, z] = span_(x), top = yOf(a); return { x, top, bottom: top + Math.max(22, x.until ? yOf(z) - yOf(a) : 0), lane: 0 }; });
+        // Boxes that clash: for exactly the same people they sit side by side (each keeps its time);
+        // for different people (e.g. a check-in for three and one person's flight) the later one moves just below.
+        const placed = [];
         const clash = (p, q) => p !== q && p.x.rn.s < q.x.rn.s + q.x.rn.w && q.x.rn.s < p.x.rn.s + p.x.rn.w && p.top < q.bottom && q.top < p.bottom;
-        placed.forEach((p, i) => { const used = placed.slice(0, i).filter(q => clash(p, q)).map(q => q.lane); while (used.includes(p.lane)) p.lane++; });
-        placed.forEach(p => { p.lanes = 1 + Math.max(p.lane, ...placed.filter(q => clash(p, q)).map(q => q.lane)); });
+        const same = (p, q) => p.x.rn.s === q.x.rn.s && p.x.rn.w === q.x.rn.w;
+        sorted.forEach(x => {
+            const [a, z] = span_(x), h = Math.max(22, x.until ? yOf(z) - yOf(a) : 0);
+            const p = { x, top: yOf(a), lane: 0 }; p.bottom = p.top + h;
+            for (let moved = true; moved;) { moved = false; placed.forEach(q => { if (!same(p, q) && clash(p, q)) { p.top = q.bottom + 2; p.bottom = p.top + h; moved = true; } }); }
+            const used = placed.filter(q => same(p, q) && clash(p, q)).map(q => q.lane); while (used.includes(p.lane)) p.lane++;
+            placed.push(p);
+        });
+        placed.forEach(p => { p.lanes = 1 + Math.max(p.lane, ...placed.filter(q => same(p, q) && clash(p, q)).map(q => q.lane)); });
         let maxBottom = blockTop[5] + blockH[5];
         placed.forEach(p => {
             maxBottom = Math.max(maxBottom, p.bottom + 4);
@@ -1327,8 +1336,10 @@
             const to = st.to || lastDate;
             if (ds < st.from || ds > to) return;
             const x = `calc(${st.i} * 100% / ${N} + 8px)`;
-            const y0 = ds === st.from ? yOf(minOf(travelTime(people[st.i], 'arrive', ds))) + 11 : 0;
-            const y1 = ds === st.to ? yOf(minOf(travelTime(people[st.i], 'depart', ds))) + 11 : null;
+            // level with the flight's own box (which may have moved down below another box)
+            const flightY = type => { const f = all.find(q => q.type === type && q.date === ds && planPeople(q).includes(people[st.i])); const b = f && placed.find(q => q.x.key === f.id && q.x.rn.s <= st.i && st.i < q.x.rn.s + q.x.rn.w); return (b ? b.top : yOf(minOf(travelTime(people[st.i], type, ds)))) + 11; };
+            const y0 = ds === st.from ? flightY('arrive') : 0;
+            const y1 = ds === st.to ? flightY('depart') : null;
             lines += `<div class="mg-stay ${st.to ? '' : 'open'}" style="--c:${st.c}; left:${x}; top:${y0}px; ${y1 != null ? `height:${Math.max(0, y1 - y0)}px` : 'bottom:0'}"></div>`;
             if (ds === st.from) lines += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:${y0}px">${icPlane('arrive')}</span>`;
             if (ds === st.to) lines += `<span class="mg-plane" style="--c:${st.c}; left:${x}; top:${y1}px">${icPlane('depart')}</span>`;
